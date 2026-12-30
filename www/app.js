@@ -371,16 +371,36 @@ async function pauseShow(keep) {
     { t: 'Quitter vers mes jeux', act: quit }], go, keep); cur.pause = true;
 }
 async function quit() { if (M) await saveState('auto'); stop(); keyboard(false); library(); }
-function about() { menu('À propos', 'Dock 8-bit 1.4', [{ t: 'Retour', act: () => library() },
+function about() { menu('À propos', 'Dock 8-bit 1.5', [{ t: 'Retour', act: () => library() },
   { note: 'Émulation : Caprice32 (GPL 2+, portage libretro, usage non commercial) et Fuse (GPL 3). Police Silkscreen (OFL).' },
   { note: 'Amstrad a aimablement autorisé la redistribution de ses ROM CPC et ZX Spectrum, mais en conserve le copyright. Locomotive BASIC : copyright Locomotive Software.' },
   { note: 'Aucun jeu commercial n’est fourni. Dock Raid a été écrit pour cette application.' }], () => library()); }
 
 /* ---------- Import ---------- */
+const readFile = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(new Uint8Array(r.result)); r.onerror = () => ko(r.error); r.readAsArrayBuffer(f); });
+/* décompression « deflate » en JS : absente des anciens moteurs Android */
+function inflate(src, size) {
+  const out = new Uint8Array(size); let p = 0, bit = 0, n = 0, o = 0;
+  const bits = c => { while (n < c) { if (p >= src.length) throw Error('zip abîmé'); bit |= src[p++] << n; n += 8; } const v = bit & (1 << c) - 1; bit >>>= c; n -= c; return v; };
+  const tree = l => { const cnt = new Uint16Array(16), off = new Uint16Array(16), sym = new Uint16Array(l.length); for (const x of l) cnt[x]++; cnt[0] = 0;
+    for (let i = 1; i < 16; i++) off[i] = off[i - 1] + cnt[i - 1]; l.forEach((x, i) => { if (x) sym[off[x]++] = i; }); return { cnt, sym }; };
+  const read = t => { let code = 0, first = 0, idx = 0; for (let i = 1; i < 16; i++) { code |= bits(1); const c = t.cnt[i]; if (code - c < first) return t.sym[idx + code - first]; idx += c; first = first + c << 1; code <<= 1; } throw Error('zip abîmé'); };
+  const LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258], LE = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DB_ = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  for (let last = 0; !last;) { last = bits(1); const type = bits(2); let lt, dt;
+    if (type === 0) { bit = n = 0; const len = src[p] | src[p + 1] << 8; p += 4; out.set(src.subarray(p, p + len), o); p += len; o += len; continue; }
+    if (type === 1) { const l = []; for (let i = 0; i < 288; i++) l.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8); lt = tree(l); dt = tree(Array(30).fill(5)); }
+    else if (type === 2) { const nl = bits(5) + 257, nd = bits(5) + 1, nc = bits(4) + 4, c = Array(19).fill(0), l = []; for (let i = 0; i < nc; i++) c[[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15][i]] = bits(3);
+      const ct = tree(c); while (l.length < nl + nd) { const x = read(ct); if (x < 16) l.push(x); else { const v = x === 16 ? l[l.length - 1] : 0; let k = x === 16 ? 3 + bits(2) : x === 17 ? 3 + bits(3) : 11 + bits(7); while (k--) l.push(v); } }
+      lt = tree(l.slice(0, nl)); dt = tree(l.slice(nl)); }
+    else throw Error('zip abîmé');
+    for (;;) { const x = read(lt); if (x < 256) out[o++] = x; else if (x === 256) break; else { let k = LB[x - 257] + bits(LE[x - 257]); const d = read(dt), from = DB_[d] + bits(d < 2 ? 0 : (d >> 1) - 1); while (k--) { out[o] = out[o - from]; o++; } } } }
+  return out;
+}
 let onFiles = null;
 function pickFiles(cb) { onFiles = cb; const f = $('#file'); f.value = ''; f.click(); }
 $('#file').addEventListener('change', async e => { const fs = [...e.target.files]; if (!fs.length || !onFiles) return; toast('Import…', 0);
-  try { const l = await Promise.all(fs.map(async f => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) }))); toast(''); await onFiles(l); } catch (x) { console.error(x); toast('Import impossible : ' + (x.message || x)); } });
+  try { const l = await Promise.all(fs.map(async f => ({ name: f.name, data: await readFile(f) }))); toast(''); await onFiles(l); } catch (x) { console.error(x); toast('Import impossible : ' + (x.message || x)); } });
 const ext = n => (n.match(/\.([a-z0-9]+)$/i) || [, ''])[1].toLowerCase();
 const str = (d, a, n) => String.fromCharCode(...d.subarray(a, a + n));
 function detect(f) { const e = ext(f.name), h = str(f.data, 0, 8);
@@ -407,7 +427,7 @@ async function unzip(f) {
     const name = new TextDecoder().decode(d.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl; if (us > 8e6 || name.endsWith('/')) continue;
     const s = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), raw = d.subarray(s, s + cs);
     if (m === 0) out.push({ name, data: raw.slice() });
-    else if (m === 8) out.push({ name, data: new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) }); }
+    else if (m === 8) out.push({ name, data: inflate(raw, us) }); }
   return out;
 }
 
@@ -422,5 +442,15 @@ $('#bReset').onclick = () => { if (!M) return; pause(); keyboard(false); const g
 window.dockBack = () => { if (kbSys) { keyboard(false); return true; } if (cur) { if (cur.back) { cur.back(); return true; } return false; } if (M) { pauseMenu(); return true; } return false; };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { held.clear(); if (M) { const was = running; pause(); saveState('auto').catch(() => {}); if (was && !cur) pauseShow(); } if (ac) ac.suspend(); } else if (ac) ac.resume(); });
 document.addEventListener('contextmenu', e => e.preventDefault());
-const vh = () => document.documentElement.style.setProperty('--H', innerHeight + 'px'); addEventListener('resize', () => { if (document.activeElement.tagName !== 'INPUT') vh(); }); vh();
+/* Mise en page : --H = unité des commandes, --lh = hauteur de l'écran du jeu.
+   Téléphone (écran très allongé) : --H = hauteur. Tablette : commandes plus petites, et l'écran prend la largeur qui reste entre elles. */
+function layout() {
+  const W = innerWidth, H = innerHeight, b = document.body.classList, wide = b.contains('wide');
+  const U = Math.round(Math.min(H, W / 2.06 , W / H < 1.9 ? Math.max(380, W * .36) : H)), f = b.contains('qk') ? (wide ? .76 : .67) : wide ? .88 : .7;
+  const side = wide ? Math.max(.37 * U + 6, 130) : .5 * U + 14, room = (W - 18 - 2 * side - .056 * U) * .75;
+  const lh = b.contains('kb') ? Math.min(.36 * H, (W - 200) * .7) : U === H ? f * H : Math.min(room, H - U * (1 - f));
+  const st = document.documentElement.style; st.setProperty('--H', U + 'px'); st.setProperty('--lh', Math.floor(lh) + 'px'); 
+  for (const [k, v] of [['--fm', Math.max(13, lh * .05)], ['--ft', Math.max(12, lh * .045)], ['--fq', Math.max(11, U * .036)], ['--fk', Math.min(H * .042, W * .019)]]) st.setProperty(k, v.toFixed(1) + 'px');
+}
+addEventListener('resize', () => { if (document.activeElement.tagName !== 'INPUT') layout(); }); new MutationObserver(layout).observe(document.body, { attributes: true, attributeFilter: ['class'] }); layout();
 (async () => { try { Object.assign(prefs, await get('cfg', 'prefs')); } catch (e) {} applyPrefs(); await library(); requestAnimationFrame(loop); })();
