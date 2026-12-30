@@ -71,16 +71,19 @@ const cv = $('#cv'), cx = cv.getContext('2d', { alpha: false }), buf = document.
 const C = (f, r, t = [], a = []) => M.ccall(f, r, t, a);
 const num = n => Array(n).fill('number');
 /* jeux connus où le réglage par défaut ne convient pas (d'après le titre) */
+const SINCLAIR = { l: '6', r: '7', d: '8', u: '9', a: '0' };
 const PROFILES = [
   { sys: 'cpc', re: /gryzor/i, keys: [], cfg: { view: 'zoom' } },
   { sys: 'cpc', re: /commando/i, start: 'js', cfg: { b: [K, 32] } },
   { sys: 'cpc', re: /dragon ?ninja/i, start: '20' },
-  /* Spectrum : « start » = touches qui choisissent Kempston puis lancent la partie (vérifiées sur chaque jeu) */
-  { sys: 'zx', re: /knight ?lore|alien ?8/i, start: '20', names: { a: 'Saut', b: 'Prendre' }, cfg: { b: [J, 5] } },
-  { sys: 'zx', re: /sabre ?wulf/i, start: '40' },
-  { sys: 'zx', re: /jet ?pac/i, start: ' 45' },
-  { sys: 'zx', re: /ghosts? ?'?n'? ?goblins/i, start: ' j2\r0' },
-  { sys: 'zx', re: /ghouls/i, start: ' 140' },
+  /* « also » = touches par défaut du jeu, envoyées en même temps que Kempston : la manette répond quel que soit le choix fait dans son menu.
+     Spectrum : « start » = touches qui choisissent Kempston puis lancent la partie (vérifiées sur chaque jeu) */
+  { sys: 'zx', re: /knight ?lore|alien ?8/i, start: '20', also: { u: 'a', d: ' ', l: 'z', r: 'x', a: 'q' }, names: { a: 'Saut', b: 'Prendre' }, cfg: { b: [J, 5] } },
+  { sys: 'zx', re: /sabre ?wulf/i, start: '40', also: { u: 'e', d: 'r', l: 'q', r: 'w', a: 't' } },
+  { sys: 'zx', re: /jet ?pac/i, start: ' 45', also: { u: 'q', l: 'z', r: 'x', a: 'a' } },
+  { sys: 'zx', re: /ghosts? ?'?n'? ?goblins/i, start: ' 00', also: { u: 'x', d: 'w', l: '9', r: '0', a: 'm' } },
+  { sys: 'zx', re: /ghouls/i, start: ' 00', also: SINCLAIR },
+  { sys: 'zx', re: /r-?type/i, also: SINCLAIR, cfg: { b: [K, 32] } },
   { sys: 'zx', re: /airwolf/i, start: 'c', cfg: { b: [K, 32] } },
   { sys: 'zx', re: /sorcery/i, keys: [], hint: 'La partie démarre seule après l’intro : Turbo pour la passer', names: { a: 'Voler', b: 'Voler' },
     cfg: { pad: 'custom', dir: { u: 48, l: 113, r: 97 }, a: [K, 48], b: [K, 48] } },
@@ -88,9 +91,10 @@ const PROFILES = [
 const prof = g => PROFILES.find(p => (!p.sys || p.sys === g.sys) && p.re.test(g.title)) || {}, profile = g => prof(g).cfg || {};
 const dirs = c => c.pad === 'custom' ? c.dir || DIRKEYS.qaop : DIRKEYS[c.pad];
 /* B saute par défaut : au joystick, « haut » servait presque toujours de saut. ['jump'] = haut, avec le tir relâché un instant. */
-const cfgOf = g => { const c = Object.assign({ view: 'crop', pad: 'joystick', a: [J, 8], b: ['jump'] }, profile(g), g.cfg);
+const cfgOf = g => { const old = g.cfg && g.sys === 'zx' && (g.cfg.v || 0) < 3 && prof(g).also; /* réglages d'avant la 1.3 : on repart du profil */
+  const c = Object.assign({ view: 'crop', pad: 'joystick', a: [J, 8], b: ['jump'] }, profile(g), old ? { view: g.cfg.view || 'crop' } : g.cfg);
   if (g.cfg && !g.cfg.v && String(c.b) !== String([J, 0]) && (c.b[0] === J || c.b[1] === 32)) c.b = profile(g).b || ['jump']; /* réglages de la version 1.0 */
-  c.v = 2; return c; };
+  c.v = 3; return c; };
 
 async function launch(g, stateKey) {
   if (booting) return; booting = true; stop(); toast('Chargement…', 0); audioInit();
@@ -190,7 +194,8 @@ function syncInput() {
     else if (i === 'a' || i === 'b') { const [t, v] = c[i]; if (t === J) mask |= 1 << v; else keys.add(v); }
     else if (dk) { if (dk[i]) keys.add(dk[i]); } else mask |= 1 << JB[i];
   }
-  if (auto) { if (auto.t < 8) keys.add(auto.s.charCodeAt(auto.i)); if (++auto.t >= 90) { auto.t = 0; if (++auto.i >= auto.s.length) auto = null; } }
+  const also = c.pad === 'joystick' && prof(game).also; if (also) for (const [i, bit] of Object.entries(JB)) if (i !== 'b' && also[i] && mask >> bit & 1) keys.add(also[i].charCodeAt(0));
+  if (auto) { if (auto.t < 8) keys.add(auto.s.charCodeAt(auto.i)); if (++auto.t >= (auto.s[auto.i] === ' ' ? 250 : 90)) { auto.t = 0; if (++auto.i >= auto.s.length) auto = null; } }
   C('fe_joy', null, num(2), [0, mask]);
   for (const x of sentKeys) if (!keys.has(x)) C('fe_key', null, num(2), [x, 0]);
   for (const x of keys) if (!sentKeys.has(x)) C('fe_key', null, num(2), [x, 1]);
@@ -333,7 +338,7 @@ function controls(g, back, keep) {
   menu('Commandes', g.title, [{ t: 'Croix', v: padName(g), act: () => { const p = ids[(ids.indexOf(c.pad) + 1) % ids.length]; again({ pad: p }); } },
     ...(c.pad === 'custom' ? [['u', 'Haut'], ['d', 'Bas'], ['l', 'Gauche'], ['r', 'Droite']] : []).map(([d, t]) => ({ t, v: (dirs(c)[d] ? keyName(dirs(c)[d]) : 'Aucune'),
       act: () => { keyboard(true, g.sys, code => { keyboard(false); toast(''); again({ dir: { ...dirs(c), [d]: code } }); }); toast('Touchez la touche voulue'); } })), bt('a'), bt('b'),
-    { note: g.sys === 'zx' ? 'Si le jeu propose un choix de manette, prenez Kempston.' : 'Si le jeu propose un choix de manette, prenez Joystick.' }, { t: 'Retour', act: back }], back, keep);
+    { note: g.sys === 'zx' ? 'Dans le menu du jeu, choisissez Kempston. Si rien ne bouge, essayez une autre Croix ici, par exemple Sinclair.' : 'Si le jeu propose un choix de manette, prenez Joystick.' }, { t: 'Retour', act: back }], back, keep);
 }
 async function pauseMenu() {
   if (!M) { if (!cur) library(); return; } if (cur) { if (cur.pause) { closeMenu(); resume(); } else pauseShow(); return; } pause(); pauseShow();
@@ -350,7 +355,7 @@ async function pauseShow(keep) {
     { t: 'Quitter vers mes jeux', act: quit }], go, keep); cur.pause = true;
 }
 async function quit() { if (M) await saveState('auto'); stop(); keyboard(false); library(); }
-function about() { menu('À propos', 'Dock 8-bit 1.2', [{ t: 'Retour', act: () => library() },
+function about() { menu('À propos', 'Dock 8-bit 1.3', [{ t: 'Retour', act: () => library() },
   { note: 'Émulation : Caprice32 (GPL 2+, portage libretro, usage non commercial) et Fuse (GPL 3). Police Silkscreen (OFL).' },
   { note: 'Amstrad a aimablement autorisé la redistribution de ses ROM CPC et ZX Spectrum, mais en conserve le copyright. Locomotive BASIC : copyright Locomotive Software.' },
   { note: 'Aucun jeu commercial n’est fourni. Dock Raid a été écrit pour cette application.' }], () => library()); }
