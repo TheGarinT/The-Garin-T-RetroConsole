@@ -76,6 +76,22 @@ const PROFILES = [
   { sys: 'cpc', re: /gryzor/i, keys: [], cfg: { view: 'zoom' } },
   { sys: 'cpc', re: /commando/i, start: 'js', cfg: { b: [K, 32] } },
   { sys: 'cpc', re: /dragon ?ninja/i, start: '20' },
+  /* « start » : F = tir, S = Shift tenu, virgule = attente de 250 images, le reste = touches */
+  { sys: 'cpc', re: /harrier/i, v: 4, start: 'j,1', also: { u: 266, d: 271, l: 'z', r: 'x', a: 256 }, names: { a: 'Tir', b: 'Bombe' }, cfg: { b: [K, 32] } },
+  { sys: 'cpc', re: /boulder/i, start: 'S\r,\r,F' },
+  { sys: 'cpc', re: /after ?burner/i, start: 'F,2F', names: { b: 'Missile' }, cfg: { b: [K, 32] } },
+  { sys: 'cpc', re: /double ?dragon/i, v: 4, start: ' , ,0, ', names: { a: 'Coup' }, cfg: { pad: 'qaop', a: [K, 32] } },
+  { sys: 'cpc', re: /barbarian/i, hold: 16, start: '2,,,,,,,\r ' },
+  { sys: 'cpc', re: /knight ?lore/i, v: 4, start: 'n,n,14\r,,20', names: { a: 'Saut', b: 'Prendre' }, cfg: { b: [J, 0] } },
+  { sys: 'cpc', re: /prohibition/i, start: 'n,n,n,,,j' },
+  { sys: 'cpc', re: /sorcery ?(\+|plus)/i, start: 'F' },
+  { sys: 'cpc', re: /sorcery/i, start: 'n\r,n\r,n\r,n\r,,,F' },
+  { sys: 'cpc', re: /kung.?fu/i, start: 'F,F,F' },
+  { sys: 'cpc', re: /out ?run/i, start: '1,,,,,F,,1,,F' },
+  { sys: 'cpc', re: /r-?type/i, start: 'F,,,F', cfg: { b: [K, 32] } },
+  { sys: 'cpc', re: /airwolf/i, start: 'F', cfg: { b: [K, 32] } },
+  { sys: 'cpc', re: /pac.?man|ghosts? ?'?n'? ?goblins/i, start: 'F' },
+  { sys: 'cpc', re: /f-?15/i, hint: 'Ce jeu demande un code imprimé dans son manuel', cfg: { b: [K, 32] } },
   /* « also » = touches par défaut du jeu, envoyées en même temps que Kempston : la manette répond quel que soit le choix fait dans son menu.
      Spectrum : « start » = touches qui choisissent Kempston puis lancent la partie (vérifiées sur chaque jeu) */
   { sys: 'zx', re: /knight ?lore|alien ?8/i, start: '20', also: { u: 'a', d: ' ', l: 'z', r: 'x', a: 'q' }, names: { a: 'Saut', b: 'Prendre' }, cfg: { b: [J, 5] } },
@@ -91,10 +107,10 @@ const PROFILES = [
 const prof = g => PROFILES.find(p => (!p.sys || p.sys === g.sys) && p.re.test(g.title)) || {}, profile = g => prof(g).cfg || {};
 const dirs = c => c.pad === 'custom' ? c.dir || DIRKEYS.qaop : DIRKEYS[c.pad];
 /* B saute par défaut : au joystick, « haut » servait presque toujours de saut. ['jump'] = haut, avec le tir relâché un instant. */
-const cfgOf = g => { const old = g.cfg && g.sys === 'zx' && (g.cfg.v || 0) < 3 && prof(g).also; /* réglages d'avant la 1.3 : on repart du profil */
+const cfgOf = g => { const q = prof(g), old = g.cfg && (g.cfg.v || 0) < (q.v || (q.also ? 3 : 0)); /* réglages d'avant le profil : on repart de lui */
   const c = Object.assign({ view: 'crop', pad: 'joystick', a: [J, 8], b: ['jump'] }, profile(g), old ? { view: g.cfg.view || 'crop' } : g.cfg);
   if (g.cfg && !g.cfg.v && String(c.b) !== String([J, 0]) && (c.b[0] === J || c.b[1] === 32)) c.b = profile(g).b || ['jump']; /* réglages de la version 1.0 */
-  c.v = 3; return c; };
+  c.v = 4; return c; };
 
 async function launch(g, stateKey) {
   if (booting) return; booting = true; stop(); toast('Chargement…', 0); audioInit();
@@ -194,8 +210,8 @@ function syncInput() {
     else if (i === 'a' || i === 'b') { const [t, v] = c[i]; if (t === J) mask |= 1 << v; else keys.add(v); }
     else if (dk) { if (dk[i]) keys.add(dk[i]); } else mask |= 1 << JB[i];
   }
-  const also = c.pad === 'joystick' && prof(game).also; if (also) for (const [i, bit] of Object.entries(JB)) if (i !== 'b' && also[i] && mask >> bit & 1) keys.add(also[i].charCodeAt(0));
-  if (auto) { if (auto.t < 8) keys.add(auto.s.charCodeAt(auto.i)); if (++auto.t >= (auto.s[auto.i] === ' ' ? 250 : 90)) { auto.t = 0; if (++auto.i >= auto.s.length) auto = null; } }
+  const also = c.pad === 'joystick' && prof(game).also; if (also) for (const [i, bit] of Object.entries(JB)) if (i !== 'b' && also[i] && mask >> bit & 1) keys.add(typeof also[i] === 'number' ? also[i] : also[i].charCodeAt(0));
+  if (auto) { const x = auto.s[auto.i]; const h = x === 'S' ? 150 : prof(game).hold || 8; if (auto.t < h && x !== ',') { if (x === 'F') mask |= 1 << JB.a; else keys.add(x === 'S' ? SHIFT : x.charCodeAt(0)); } if (++auto.t >= (auto.i === auto.s.length - 1 ? h : x === ' ' || x === 'S' || x === ',' ? 250 : 90)) { auto.t = 0; if (++auto.i >= auto.s.length) auto = null; } }
   C('fe_joy', null, num(2), [0, mask]);
   for (const x of sentKeys) if (!keys.has(x)) C('fe_key', null, num(2), [x, 0]);
   for (const x of keys) if (!sentKeys.has(x)) C('fe_key', null, num(2), [x, 1]);
@@ -355,7 +371,7 @@ async function pauseShow(keep) {
     { t: 'Quitter vers mes jeux', act: quit }], go, keep); cur.pause = true;
 }
 async function quit() { if (M) await saveState('auto'); stop(); keyboard(false); library(); }
-function about() { menu('À propos', 'Dock 8-bit 1.3', [{ t: 'Retour', act: () => library() },
+function about() { menu('À propos', 'Dock 8-bit 1.4', [{ t: 'Retour', act: () => library() },
   { note: 'Émulation : Caprice32 (GPL 2+, portage libretro, usage non commercial) et Fuse (GPL 3). Police Silkscreen (OFL).' },
   { note: 'Amstrad a aimablement autorisé la redistribution de ses ROM CPC et ZX Spectrum, mais en conserve le copyright. Locomotive BASIC : copyright Locomotive Software.' },
   { note: 'Aucun jeu commercial n’est fourni. Dock Raid a été écrit pour cette application.' }], () => library()); }
