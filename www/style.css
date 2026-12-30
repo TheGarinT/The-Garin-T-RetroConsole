@@ -76,3 +76,10 @@ body.kb{--lh:36vh}body.kb #kbd{display:flex}
 body.kb #plate{height:46vh}body.kb #plate:before,body.kb #plate:after,body.kb #pad,body.kb #fire,body.kb #mid h1,body.kb #mid h2,body.kb .brand,body.kb #bezel{padding:3px}
 body.kb #plate:before,body.kb #plate:after,body.kb #pad,body.kb #fire,body.kb #mid h1,body.kb #mid h2,body.kb .brand,body.kb #right{display:none}
 body.kb #plate{grid-template-columns:auto 1fr}body.kb #left{padding:4px 14px;justify-content:center}
+
+/* touches rapides */
+#quick{display:none;gap:4px;width:calc(var(--lh)*4/3 + var(--H)*.056);height:max(32px,calc(var(--H)*.1))}
+#quick button{flex:1;min-width:0;border-radius:5px;background:linear-gradient(#5a5551,#45413e);color:#f3eee4;font-size:max(11px,calc(var(--H)*.036));box-shadow:0 2px 0 #1d1a18}
+#quick .w{flex:1.5}#quick .go{flex:1.9;background:linear-gradient(#cf2b42,#9c1226)}#quick .on{filter:brightness(1.5);transform:translateY(1px)}
+body.qk #quick{display:flex}body.qk #bottom{display:none}body.qk{--lh:calc(var(--H)*.67)}
+body.qk.wide{--lh:calc(var(--H)*.76)}body.kb #quick{display:none}body.kb.qk{--lh:36vh}
