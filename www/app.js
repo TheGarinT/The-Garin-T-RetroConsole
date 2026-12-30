@@ -70,7 +70,15 @@ let M = null, game = null, running = false, turbo = false, clock = 0, wasmCache 
 const cv = $('#cv'), cx = cv.getContext('2d', { alpha: false }), buf = document.createElement('canvas'), bx = buf.getContext('2d', { alpha: false });
 const C = (f, r, t = [], a = []) => M.ccall(f, r, t, a);
 const num = n => Array(n).fill('number');
-const cfgOf = g => Object.assign({ view: 'crop', pad: 'joystick', a: [J, 8], b: [K, 32] }, g.cfg);
+/* jeux connus où le réglage par défaut ne convient pas (d'après le titre) */
+const PROFILES = [
+  { sys: 'cpc', re: /gryzor/i, cfg: { view: 'zoom' } },
+  { re: /r-?type|after ?burner|airwolf|harrier|f-?15|commando|out ?run/i, cfg: { b: [K, 32] } }];
+const profile = g => (PROFILES.find(p => (!p.sys || p.sys === g.sys) && p.re.test(g.title)) || { cfg: {} }).cfg;
+/* B saute par défaut : au joystick, « haut » servait presque toujours de saut. ['jump'] = haut, avec le tir relâché un instant. */
+const cfgOf = g => { const c = Object.assign({ view: 'crop', pad: 'joystick', a: [J, 8], b: ['jump'] }, profile(g), g.cfg);
+  if (g.cfg && !g.cfg.v && String(c.b) !== String([J, 0]) && (c.b[0] === J || c.b[1] === 32)) c.b = profile(g).b || ['jump']; /* réglages de la version 1.0 */
+  c.v = 2; return c; };
 
 async function launch(g, stateKey) {
   if (booting) return; booting = true; stop(); toast('Chargement…', 0); audioInit();
@@ -149,7 +157,7 @@ function loop(now) {
 
 /* ---------- Commandes : tout passe par l'ensemble « held » (u d l r a b + touches) ---------- */
 const held = new Set();
-let sentKeys = new Set();
+let sentKeys = new Set(), jumpT = -1; const JUMP = 6; /* images */
 const latch = new Map(); /* garde un appui très bref visible 3 images */
 function press(id, on) {
   if (on) { if (held.has(id)) return; held.add(id); latch.set(id, 3); if (navigator.vibrate && typeof id === 'string') navigator.vibrate(8); }
@@ -158,10 +166,14 @@ function press(id, on) {
 }
 function syncInput() {
   const c = cfgOf(game), act = new Set(held); for (const [i, n] of latch) { act.add(i); if (n <= 1) latch.delete(i); else latch.set(i, n - 1); }
-  let mask = 0; const keys = new Set();
+  let mask = 0; const keys = new Set(), dk = DIRKEYS[c.pad], isJump = i => (i === 'a' || i === 'b') && c[i][0] === 'jump';
+  if (![...act].some(isJump)) jumpT = -1; else if (jumpT < 0) jumpT = JUMP; else if (jumpT > 0) jumpT--;
+  const isFire = v => v[0] === J && (v[1] === 8 || v[1] === 0), firing = [...act].some(i => (i === 'a' || i === 'b') && isFire(c[i]));
   for (const i of act) {
     if (typeof i === 'number') { keys.add(i); continue; }
-    if (i === 'a' || i === 'b') { const [t, v] = c[i]; if (t === J) mask |= 1 << v; else keys.add(v); }
+    if (isJump(i)) { if (jumpT > 0 || !firing) { if (dk) keys.add(dk.u); else mask |= 1 << JB.u; } }
+    else if (jumpT > 0 && (i === 'd' || c[i] && isFire(c[i]))) continue; /* tir + haut = viser en haut dans certains jeux (Gryzor) */
+    else if (i === 'a' || i === 'b') { const [t, v] = c[i]; if (t === J) mask |= 1 << v; else keys.add(v); }
     else if (DIRKEYS[c.pad]) keys.add(DIRKEYS[c.pad][i]); else mask |= 1 << JB[i];
   }
   C('fe_joy', null, num(2), [0, mask]);
@@ -226,8 +238,10 @@ function keyboard(on, sys, pick) {
 /* ---------- Menus affichés dans l'écran de la console ---------- */
 let cur = null, sel = 0, toastT;
 const menuOpen = () => !!cur;
+function labels() { const c = game && !cur && cfgOf(game), n = v => v[0] === K ? keyName(v[1]) : btName(v);
+  $('#bA span').textContent = c ? n(c.a) : 'OK'; $('#bB span').textContent = c ? n(c.b) : 'Retour'; }
 function toast(t, ms = 2600) { const e = $('#toast'); clearTimeout(toastT); if (t) e.textContent = t; e.classList.toggle('on', !!t); if (t && ms) toastT = setTimeout(() => e.classList.remove('on'), ms); }
-function closeMenu() { cur = null; $('#menu').classList.remove('on'); held.clear(); latch.clear(); }
+function closeMenu() { cur = null; $('#menu').classList.remove('on'); held.clear(); latch.clear(); labels(); }
 /* items : {t, v (valeur à droite), tag, act, more, note} */
 function menu(title, info, items, back, keep) {
   cur = { items: items.filter(i => i && !i.note && !i.input), back }; if (!keep) sel = 0; sel = Math.min(sel, Math.max(0, cur.items.length - 1));
@@ -243,7 +257,7 @@ function menu(title, info, items, back, keep) {
     if (it.v) { const v = document.createElement('small'); v.textContent = it.v; d.append(v); }
     if (it.more) { const b = document.createElement('button'); b.className = 'more'; b.textContent = '...'; b.setAttribute('aria-label', 'Options'); b.onclick = ev => { ev.stopPropagation(); it.more(); }; d.append(b); }
     d.onclick = () => { sel = n; mark(); audioInit(); it.act(); }; l.append(d); }
-  l.scrollTop = scroll; mark();
+  l.scrollTop = scroll; mark(); labels();
 }
 function mark() { cur.items.forEach((it, i) => it.el.classList.toggle('sel', i === sel)); const it = cur.items[sel]; if (it) it.el.scrollIntoView({ block: 'nearest' }); }
 function menuKey(id) {
@@ -278,7 +292,7 @@ async function gameMenu(g, keep) {
 }
 const when = d => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const padName = g => (SYS[g.sys].pads[cfgOf(g).pad] || SYS[g.sys].pads.joystick)[0];
-const btName = v => v[0] === K ? 'Touche ' + keyName(v[1]) : v[1] === 0 ? 'Tir 2' : v[1] === 4 ? 'Haut (saut)' : 'Tir';
+const btName = v => v[0] === 'jump' ? 'Saut' : v[0] === K ? 'Touche ' + keyName(v[1]) : v[1] === 0 ? 'Tir 2' : 'Tir';
 function confirmBox(t, note, yes, ok, back) { menu(t, '', [{ note }, { t: 'Annuler', act: back }, { t: yes, act: ok }], back); }
 function rename(g) { const i = document.createElement('input'); i.value = g.title; i.maxLength = 40; const ok = async () => { g.title = i.value.trim() || g.title; i.blur(); await persist(g); gameMenu(g); };
   i.addEventListener('ok', ok); menu('Renommer', '', [{ input: i }, { t: 'Valider', act: ok }, { t: 'Annuler', act: () => gameMenu(g) }], () => gameMenu(g)); i.focus(); }
@@ -287,7 +301,7 @@ function controls(g, back, keep) {
   const bt = n => ({ t: 'Bouton ' + n.toUpperCase(), v: btName(c[n]), act: () => menu('Bouton ' + n.toUpperCase(), '', [
     { t: 'Tir du joystick', act: () => again({ [n]: [J, 8] }) }, g.sys === 'cpc' && { t: 'Tir 2 du joystick', act: () => again({ [n]: [J, 0] }) },
     { t: 'Espace', act: () => again({ [n]: [K, 32] }) },
-    { t: 'Haut (saut)', act: () => again({ [n]: DIRKEYS[c.pad] ? [K, DIRKEYS[c.pad].u] : [J, 4] }) },
+    { t: 'Saut', act: () => again({ [n]: ['jump'] }) },
     { t: 'Une touche du clavier…', act: () => { keyboard(true, g.sys, code => { keyboard(false); again({ [n]: [K, code] }); }); toast('Touchez la touche voulue'); } }], () => controls(g, back)) });
   menu('Commandes', g.title, [{ t: 'Croix', v: padName(g), act: () => { const p = ids[(ids.indexOf(c.pad) + 1) % ids.length]; again({ pad: p }); } }, bt('a'), bt('b'),
     { note: g.sys === 'zx' ? 'Si le jeu propose un choix de manette, prenez Kempston.' : 'Si le jeu propose un choix de manette, prenez Joystick.' }, { t: 'Retour', act: back }], back, keep);
@@ -307,14 +321,12 @@ async function pauseShow(keep) {
     { t: 'Quitter vers mes jeux', act: quit }], go, keep); cur.pause = true;
 }
 async function quit() { if (M) await saveState('auto'); stop(); keyboard(false); library(); }
-function about() { menu('À propos', 'Dock 8-bit 1.0', [{ t: 'Retour', act: () => library() },
+function about() { menu('À propos', 'Dock 8-bit 1.1', [{ t: 'Retour', act: () => library() },
   { note: 'Émulation : Caprice32 (GPL 2+, portage libretro, usage non commercial) et Fuse (GPL 3). Police Silkscreen (OFL).' },
   { note: 'Amstrad a aimablement autorisé la redistribution de ses ROM CPC et ZX Spectrum, mais en conserve le copyright. Locomotive BASIC : copyright Locomotive Software.' },
   { note: 'Aucun jeu commercial n’est fourni. Dock Raid a été écrit pour cette application.' }], () => library()); }
 
 /* ---------- Import ---------- */
-/* réglages d'origine pour des jeux connus (système + titre) */
-const PROFILES = [{ sys: 'cpc', re: /gryzor/i, cfg: { b: [J, 4], view: 'zoom' } }];
 let onFiles = null;
 function pickFiles(cb) { onFiles = cb; const f = $('#file'); f.value = ''; f.click(); }
 $('#file').addEventListener('change', async e => { const fs = [...e.target.files]; if (!fs.length || !onFiles) return; toast('Import…', 0);
@@ -328,7 +340,7 @@ const title = n => { const t = n.split('/').pop().replace(/\.[a-z0-9]+$/i, '').r
 async function expand(fs) { const o = []; for (const f of fs) if (ext(f.name) === 'zip') o.push(...await unzip(f)); else o.push(f); return o; }
 async function addGames(fs) {
   let n = 0, bad = [];
-  const add = async (files, sys, t) => { await put('games', { id: 'g' + Date.now().toString(36) + (n++) + Math.random().toString(36).slice(2, 6), title: t, sys, files, added: Date.now() + n, cfg: (PROFILES.find(p => p.sys === sys && p.re.test(t)) || {}).cfg }); };
+  const add = async (files, sys, t) => { await put('games', { id: 'g' + Date.now().toString(36) + (n++) + Math.random().toString(36).slice(2, 6), title: t, sys, files, added: Date.now() + n }); };
   for (const f of fs) {
     if (ext(f.name) === 'zip') { let l; try { l = (await unzip(f)).map(x => [x, detect(x)]).filter(x => x[1]); } catch (e) { bad.push(f.name); continue; }
       const d = l.filter(x => ext(x[0].name) === 'dsk').map(x => x[0]).sort((a, b) => a.name.localeCompare(b.name)); if (!l.length) bad.push(f.name);

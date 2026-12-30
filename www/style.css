@@ -40,7 +40,7 @@ svg{width:calc(var(--H)*.065);fill:none;stroke:var(--ink);stroke-width:2.2;strok
 .round{width:calc(var(--H)*.17);height:calc(var(--H)*.17);left:2%;bottom:2%;outline:calc(var(--H)*.018) solid var(--shell2)}
 .round.big{width:calc(var(--H)*.255);height:calc(var(--H)*.255);left:auto;right:2%;top:6%;bottom:auto}
 .round:before{content:"";position:absolute;inset:-14px;border-radius:50%}
-.round span{color:#f4c9cf;opacity:.75;font-size:calc(var(--H)*.05)}
+.round{color:#ffe3e6;font-size:calc(var(--H)*.034);white-space:nowrap}.round.big{font-size:calc(var(--H)*.052)}
 /* grand écran */
 body.wide{--lh:calc(var(--H)*.88)}
 body.wide #plate:before,body.wide #plate:after{display:none}
