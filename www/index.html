@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Dock 8-bit</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<div id="shell"><div id="plate">
+  <section id="left">
+    <div class="brand"><b>DOCK</b><span>8-BIT</span></div>
+    <div class="pills">
+      <button class="pill" id="bGames" aria-label="Jeux"><i></i><span>Jeux</span></button>
+      <button class="pill" id="bKeys" aria-label="Clavier"><i></i><span>Clavier</span></button>
+      <button class="pill" id="bTurbo" aria-label="Vitesse rapide"><i></i><span>Turbo</span></button>
+    </div>
+    <div id="pad" aria-label="Croix directionnelle"><i class="arm h"></i><i class="arm v"></i>
+      <b data-d="u"></b><b data-d="d"></b><b data-d="l"></b><b data-d="r"></b></div>
+  </section>
+  <section id="mid">
+    <h1 id="top">Retro Arcade</h1>
+    <div id="bezel"><div id="lcd"><canvas id="cv" width="656" height="488"></canvas>
+      <div id="menu"></div><div id="toast"></div></div></div>
+    <h2 id="bottom">Amstrad &amp; Spectrum</h2>
+  </section>
+  <section id="right">
+    <div class="pills">
+      <button class="pill" id="bReset" aria-label="Redémarrer"><i></i><svg viewBox="0 0 24 24"><path d="M19 8a8 8 0 1 0 1 6M20 3v6h-6"/></svg></button>
+      <button class="pill" id="bSound" aria-label="Son"><i></i><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M16 9q2 3 0 6M19 6q4 6 0 12"/></svg></button>
+      <button class="pill" id="bPause" aria-label="Pause et menu"><i></i><svg viewBox="0 0 24 24"><path d="M4 5v14l9-7zM16 5v14M20 5v14"/></svg></button>
+    </div>
+    <div id="fire"><button class="round" id="bB" aria-label="Bouton B"><span>B</span></button>
+      <button class="round big" id="bA" aria-label="Bouton A, tir"><span>A</span></button></div>
+  </section>
+</div></div>
+<div id="kbd"></div>
+<input type="file" id="file" multiple hidden>
+<script src="cpc.js"></script><script src="zx.js"></script><script src="app.js"></script>
+</body></html>

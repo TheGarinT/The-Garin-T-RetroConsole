@@ -1,0 +1,12 @@
+build/
+*.keystore
+*.apk
+# jeux : jamais dans le dépôt
+*.dsk
+*.cdt
+*.tap
+*.tzx
+*.z80
+*.sna
+*.szx
+!www/demo/*
